@@ -1,0 +1,33 @@
+{
+ "frozen_config": {
+  "mode": "global",
+  "w2": 0.1,
+  "zone_lo": 0.05,
+  "zone_hi": 0.4,
+  "wb": 0.06,
+  "wr": 0.12,
+  "bm_rule": "overlap"
+ },
+ "selection": "train-only 5-fold OOF AP",
+ "oof_AP": 0.4047,
+ "old_test_tuned_config": {
+  "mode": "rescue",
+  "w2": 0.15,
+  "zone_lo": 0.1,
+  "zone_hi": 0.5,
+  "wb": 0.04,
+  "wr": 0.09,
+  "bm_rule": "overlap"
+ },
+ "old_cfg_oof_AP": 0.403,
+ "complementarity_zone": {
+  "n_zone": 95347,
+  "n_pos_zone": 5642,
+  "AP_bm_zone": 0.1137,
+  "AP_rr_zone": 0.1529,
+  "AP_coarse_zone": 0.2034,
+  "AP_fused_zone": 0.2234
+ },
+ "reranker": "MLP h=128, 5-fold GroupKFold cross-fit, 3 seeds mean",
+ "timestamp": "2026-11-08 04:21:15"
+}

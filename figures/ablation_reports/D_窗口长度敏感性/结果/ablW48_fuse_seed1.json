@@ -1,0 +1,10 @@
+{
+ "ablation": "D_window",
+ "win": 48,
+ "mode": "fuse",
+ "seed": 1,
+ "val_macro_ap": 0.44754,
+ "val_ap_total": 0.33315,
+ "inner_val_best_ap_total": 0.3249,
+ "epochs_trained": 25
+}

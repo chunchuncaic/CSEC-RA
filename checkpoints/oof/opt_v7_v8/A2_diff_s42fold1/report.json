@@ -1,0 +1,23 @@
+{
+ "tag": "A2_diff",
+ "input_mode": "diff",
+ "lam": 0.0,
+ "fold": 1,
+ "seed_base": 42,
+ "base_epoch": 3,
+ "best": {
+  "val_ap": 0.4072854748081153,
+  "epoch": 14
+ },
+ "init_max_diff": 0.0,
+ "params_trainable_M": 1.903,
+ "oof_ap": 0.3992,
+ "delta_L2": {
+  "mean": 4.64801,
+  "median": 3.35944,
+  "q95": 9.98767,
+  "max": 16.0947
+ },
+ "delta_abs_frac<1e-6": 0.0,
+ "train_s": 233
+}

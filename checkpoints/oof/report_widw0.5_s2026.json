@@ -1,0 +1,12 @@
+{
+ "tag": "widw0.5_s2026",
+ "mode": "idw",
+ "beta": 0.5,
+ "w_hard": 2.0,
+ "seed": 2026,
+ "best_epoch": 4,
+ "val_ap": 0.4586,
+ "test_AP": 0.3471,
+ "test_AUC": 0.7548,
+ "test_F1_best": 0.3344
+}

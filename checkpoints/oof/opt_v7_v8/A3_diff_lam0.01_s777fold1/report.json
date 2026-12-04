@@ -1,0 +1,23 @@
+{
+ "tag": "A3_diff_lam0.01",
+ "input_mode": "diff",
+ "lam": 0.01,
+ "fold": 1,
+ "seed_base": 777,
+ "base_epoch": 3,
+ "best": {
+  "val_ap": 0.39927978342554293,
+  "epoch": 3
+ },
+ "init_max_diff": 0.0,
+ "params_trainable_M": 1.903,
+ "oof_ap": 0.4096,
+ "delta_L2": {
+  "mean": 1.34537,
+  "median": 1.35512,
+  "q95": 1.85586,
+  "max": 4.40446
+ },
+ "delta_abs_frac<1e-6": 0.0,
+ "train_s": 247
+}

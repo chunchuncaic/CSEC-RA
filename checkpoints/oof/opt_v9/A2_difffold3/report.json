@@ -1,0 +1,12 @@
+{
+ "tag": "A2_diff",
+ "fold": 3,
+ "best": {
+  "val_ap": 0.5243677233991317,
+  "epoch": 11
+ },
+ "init_max_diff": 0.0,
+ "oof_ap": 0.4433,
+ "delta_L2_mean": 1.45011,
+ "train_s": 234
+}

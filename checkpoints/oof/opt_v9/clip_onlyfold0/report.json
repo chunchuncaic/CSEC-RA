@@ -1,0 +1,11 @@
+{
+ "tag": "clip_only",
+ "fold": 0,
+ "best": {
+  "val_ap": 0.45671275029559705,
+  "epoch": 7
+ },
+ "oof_ap": 0.4616,
+ "test_ap": 0.3762,
+ "train_s": 250
+}

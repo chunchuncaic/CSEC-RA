@@ -1,0 +1,1 @@
+{"tag": "uno_only", "fold": 1, "best": {"val_ap": 0.36738025023062565, "epoch": 6}, "params_M": 2.495, "oof_ap": 0.3689, "test_ap": 0.3278, "train_s": 242}

@@ -1,0 +1,1 @@
+{"tag": "rel_change", "fold": 4, "best": {"val_ap": 0.41773257945192294, "epoch": 18}, "params_M": 3.413, "oof_ap": 0.3795, "test_ap": 0.342, "train_s": 271}

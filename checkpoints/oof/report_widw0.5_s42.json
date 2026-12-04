@@ -1,0 +1,12 @@
+{
+ "tag": "widw0.5_s42",
+ "mode": "idw",
+ "beta": 0.5,
+ "w_hard": 2.0,
+ "seed": 42,
+ "best_epoch": 9,
+ "val_ap": 0.3992,
+ "test_AP": 0.3601,
+ "test_AUC": 0.7584,
+ "test_F1_best": 0.3451
+}

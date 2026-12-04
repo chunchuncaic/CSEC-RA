@@ -1,0 +1,12 @@
+{
+ "tag": "wohem2_s1234",
+ "mode": "ohem",
+ "beta": 0.5,
+ "w_hard": 2.0,
+ "seed": 1234,
+ "best_epoch": 22,
+ "val_ap": 0.439,
+ "test_AP": 0.3439,
+ "test_AUC": 0.7387,
+ "test_F1_best": 0.3313
+}

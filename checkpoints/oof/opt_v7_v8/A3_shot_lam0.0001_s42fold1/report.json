@@ -1,0 +1,23 @@
+{
+ "tag": "A3_shot_lam0.0001",
+ "input_mode": "shot",
+ "lam": 0.0001,
+ "fold": 1,
+ "seed_base": 42,
+ "base_epoch": 3,
+ "best": {
+  "val_ap": 0.3918599866583483,
+  "epoch": 1
+ },
+ "init_max_diff": 0.0,
+ "params_trainable_M": 0.984,
+ "oof_ap": 0.4016,
+ "delta_L2": {
+  "mean": 1.63421,
+  "median": 2.10102,
+  "q95": 2.10102,
+  "max": 2.10102
+ },
+ "delta_abs_frac<1e-6": 0.0,
+ "train_s": 202
+}

@@ -1,0 +1,11 @@
+{
+ "ablation": "C_ev_threshold",
+ "c": "0.7",
+ "m": "0.4",
+ "seed": 0,
+ "ev_coverage": 0.9971,
+ "val_macro_ap": 0.4426,
+ "val_ap_total": 0.32461,
+ "inner_val_best_ap_total": 0.32964,
+ "epochs_trained": 10
+}

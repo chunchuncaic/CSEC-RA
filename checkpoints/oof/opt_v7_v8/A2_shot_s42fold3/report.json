@@ -1,0 +1,23 @@
+{
+ "tag": "A2_shot",
+ "input_mode": "shot",
+ "lam": 0.0,
+ "fold": 3,
+ "seed_base": 42,
+ "base_epoch": 7,
+ "best": {
+  "val_ap": 0.4916745920032382,
+  "epoch": 12
+ },
+ "init_max_diff": 0.0,
+ "params_trainable_M": 0.984,
+ "oof_ap": 0.4035,
+ "delta_L2": {
+  "mean": 2.26093,
+  "median": 2.53563,
+  "q95": 2.53563,
+  "max": 2.53563
+ },
+ "delta_abs_frac<1e-6": 0.0,
+ "train_s": 210
+}
