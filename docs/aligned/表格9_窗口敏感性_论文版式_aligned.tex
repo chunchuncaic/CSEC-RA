@@ -1,0 +1,19 @@
+% 表 9（论文表 6）：窗口长度敏感性 — 对齐口径，booktabs 三线表
+\begin{table}[t]
+\centering
+\caption{窗口长度敏感性（val80，3 seed，W$\ne$32 时重训 fuse 骨干）。}
+\label{tab:window}
+\begin{tabular}{lccc}
+\toprule
+$W$ & fuse (backbone) & a3f (+evidence) & Arbitration gain (a3f $-$ fuse) \\
+\midrule
+32 (default) & 0.4431 & \textbf{0.4628} & \textbf{+0.0197} \\
+16           & 0.4416 & \textbf{0.4602} & \textbf{+0.0186} \\
+24           & 0.4333 & \textbf{0.4666} & \textbf{+0.0332} \\
+48           & 0.4388 & \textbf{0.4622} & \textbf{+0.0235} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% fuse 列沿用归档值（不读证据，锚点改动不影响）；a3f 列为对齐口径重跑。
+% 仲裁总增益在四档窗口下均为正，结论：仲裁不依赖特定窗口长度（W≠32 重训 fuse 骨干，预算与表 3-5 不同）。

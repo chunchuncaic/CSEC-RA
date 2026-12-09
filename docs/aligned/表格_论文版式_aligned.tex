@@ -1,0 +1,84 @@
+% 需 \usepackage{booktabs}
+\begin{table}[t]\centering\small
+\caption{In-domain scene boundary detection on MovieChat-SSeg val80. Scores are in percent. Detector parameters include the arbitration head where applicable and exclude the frozen feature extractors. An asterisk identifies a baseline implemented under the shared protocol in Section~4.1. \emph{Ours} uses frozen entity-conditioned arbitration (a3f).}
+\label{tab:indomain}
+\begin{tabular}{lccccc}
+\toprule
+Method & Detector params & Macro-AP$\uparrow$ & AUC-ROC$\uparrow$ & F1$\uparrow$ & mIoU$\uparrow$ \\
+\midrule
+ShotDist$^{*}$ & 0 & 19.30 & 64.44 & 15.59 & 45.47 \\
+ShotCNN$^{*}$ & 0.35 M & 14.79 & 67.54 & 16.52 & 32.12 \\
+BaSSL-head$^{*}$ & 14.6 M & 36.91 & 81.27 & 8.76 & 10.88 \\
+MS-LSTM$^{*}$ & 1.05 M & 37.00 & 81.31 & 25.46 & 53.79 \\
+Shot Transformer$^{*}$ & 6.36 M & 41.60 & 84.17 & 31.11 & 58.94 \\
+\textbf{Ours} & \textbf{4.29 M} & \textbf{46.28} & \textbf{85.92} & \textbf{36.61} & \textbf{59.77} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering\small
+\caption{Visual fusion and arbitration on val80. $\Delta$ reports the macro-AP change from the preceding row. The matched zero-evidence head and a3f use the same architecture and initialization.}
+\label{tab:fusion}
+\begin{tabular}{lcc}
+\toprule
+Configuration & Macro-AP (\%) & $\Delta$ (pp) \\
+\midrule
+Equal-weight pair and context ensemble & 43.02 & --- \\
+Visual-only fusion (fuse) & 44.31 & $+1.29$ \\
+Frozen score-only arbitration (a2f) & 44.46 & $+0.15$ \\
+Matched zero-evidence arbitration (a2f-fair) & 44.47 & $+0.01$ \\
+Frozen entity-conditioned arbitration (a3f) & 46.28 & $+1.81$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering\small
+\caption{Entity evidence ablations on val80. $\Delta$ and paired CIs use unrounded seed differences relative to a3f. The matched head retains the full architecture and initialization and receives six zeros. The shuffle permutes intact vectors across fitting, checkpoint-selection, and val80 rows. Feature ablations remove the specified head inputs. $^{\dagger}$Evidence-free control, unaffected by re-anchoring; the previous-run value is reused.}
+\label{tab:evidence}
+\begin{tabular}{lccc}
+\toprule
+Configuration & Macro-AP (\%) & $\Delta$ (pp) & Paired 95\% CI (pp) \\
+\midrule
+Frozen entity-conditioned arbitration (a3f) & 46.28 & --- & --- \\
+Matched zero-evidence arbitration (a2f-fair)$^{\dagger}$ & 44.47 & $-1.81$ & --- \\
+Frozen score-only arbitration (a2f)$^{\dagger}$ & 44.46 & $-1.82$ & --- \\
+Shuffled evidence & 44.50 & $-1.78$ & $[-3.08,\,-0.48]$ \\
+Without continuity statistics & 45.43 & $-0.85$ & $[-2.29,\,+0.60]$ \\
+Without mean best cosine similarity & 46.28 & $0.00$ & $[-0.23,\,+0.23]$ \\
+Without missingness flag & 46.35 & $+0.07$ & $[-0.29,\,+0.44]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering\small
+\caption{Residual-head inputs and modulation on val80. The continuous gate increases with distance from the decision midpoint. The binary gate is active for visual scores strictly between 0.25 and 0.75. Macro-AP is in percent. $\Delta$ and paired 95\% CIs are in percentage points relative to a3f.}
+\label{tab:gating}
+\begin{tabular}{lccc}
+\toprule
+Variant & Macro-AP & $\Delta$ & 95\% CI \\
+\midrule
+Full (a3f) & 46.28 & --- & --- \\
+Unmodulated & 46.21 & $-0.07$ & $[-1.36,\,+1.23]$ \\
+Hard gate & 44.84 & $-1.44$ & $[-3.44,\,+0.55]$ \\
+Evidence only & 46.22 & $-0.06$ & $[-0.45,\,+0.34]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering\small
+\caption{Sensitivity to entity association thresholds on val80. The cosine thresholds $c$ and $m$ govern within-side deduplication and across-cut matching, respectively. The separate mean similarity feature uses representatives from the default clustering setting throughout.}
+\label{tab:threshold}
+\begin{tabular}{ccc}
+\toprule
+Clustering threshold $c$ & Matching threshold $m$ & Macro-AP \\
+\midrule
+0.7 (default) & 0.5 (default) & 46.28 \\
+0.5 & 0.5 & 46.70 \\
+0.7 & 0.3 & 45.49 \\
+0.7 & 0.4 & 45.94 \\
+0.7 & 0.6 & 46.44 \\
+0.7 & 0.7 & 46.27 \\
+0.7 & 0.8 & 46.03 \\
+\bottomrule
+\end{tabular}
+\end{table}

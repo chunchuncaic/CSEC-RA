@@ -1,0 +1,9 @@
+{
+ "mode": "a3f",
+ "seed": 2,
+ "val_macro_ap": 0.47379,
+ "val_ap_total": 0.36688,
+ "val_macro_fused_only": 0.45107,
+ "inner_val_best_ap_total": 0.35519,
+ "epochs_trained": 9
+}

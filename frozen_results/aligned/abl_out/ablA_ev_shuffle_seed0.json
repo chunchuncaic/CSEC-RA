@@ -1,0 +1,10 @@
+{
+ "ablation": "A_evidence",
+ "variant": "ev_shuffle",
+ "ev_dim": 6,
+ "seed": 0,
+ "val_macro_ap": 0.43534,
+ "val_ap_total": 0.31831,
+ "inner_val_best_ap_total": 0.32174,
+ "epochs_trained": 7
+}

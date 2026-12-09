@@ -1,0 +1,797 @@
+
+========== main.py ==========
+import argparse
+import time
+import datetime
+import random
+from pathlib import Path
+import json
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader, DistributedSampler
+
+import datasets
+from datasets import build_dataset
+from models import build_model
+import os
+import pdb
+from tqdm import tqdm
+
+import util.misc as utils
+
+from torch.utils.tensorboard import SummaryWriter
+
+
+from util.arg_parser import get_dsgg_args_parser
+from engine import train_one_epoch, evaluate_dsgg
+
+
+def main(args):
+    start_time = time.time()    
+    if not args.dataset_file == 'single' or args.dataset_file == 'multi':
+        AssertionError('No support for this dataset')
+
+    utils.init_distributed_mode(args)
+    print("git:\n  {}\n".format(utils.get_sha()))
+    print(args)
+
+    assert args.dsgg_task in ['sgdet', 'sgcls', 'predcls']
+
+    device = torch.device(args.device)
+
+    # TODO random
+    random.seed(args.seed)
+    os.environ['PYTHONHASHSEED'] = str(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    torch.cuda.manual_seed(args.seed)
+    torch.cuda.manual_seed_all(args.seed)  # if you are using multi-GPU.
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+
+
+    model, criterion, postprocessors = build_model(args)
+    model.to(device)
+
+    model_without_ddp = model
+    if args.distributed:
+        model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu], find_unused_parameters=True)
+        model_without_ddp = model.module
+    n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total_n_parameters = sum(p.numel() for p in model.parameters())
+    param_dicts = [
+        {"params": [p for n, p in model_without_ddp.named_parameters() if p.requires_grad]},
+        
+    ]
+
+    optimizer = torch.optim.AdamW(param_dicts, lr=args.lr, weight_decay=args.weight_decay)
+    if args.lr_drop != 0:
+        lr_scheduler = torch.optim.lr_scheduler.StepLR(optimizer, args.lr_drop)
+    else:
+        lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", patience=1, factor=0.1, threshold=1e-1, threshold_mode="abs", min_lr=1e-4)
+
+    dataset_train = build_dataset(image_set='train', args=args)
+    dataset_val = build_dataset(image_set='val', args=args)
+
+    if args.distributed:
+        sampler_train = DistributedSampler(dataset_train)
+        sampler_val = DistributedSampler(dataset_val, shuffle=False)
+    else:
+        from util.resumable_sampler import ResumableRandomSampler
+        sampler_train = ResumableRandomSampler(
+            dataset_train, seed=args.seed
+        )
+        sampler_val = torch.utils.data.SequentialSampler(dataset_val)
+
+    batch_sampler_train = torch.utils.data.BatchSampler(
+        sampler_train, args.batch_size, drop_last=True)
+
+    data_loader_train = DataLoader(dataset_train, batch_sampler=batch_sampler_train,
+                                   collate_fn=utils.collate_fn, num_workers=args.num_workers, pin_memory=False)
+    data_loader_val = DataLoader(dataset_val, args.batch_size, sampler=sampler_val,
+                                 drop_last=False, collate_fn=utils.collate_fn, num_workers=args.num_workers, pin_memory=False)
+    current_epoch = 0
+    output_dir = Path(args.output_dir)
+    if args.resume:
+        if args.resume.startswith('https'):
+            checkpoint = torch.hub.load_state_dict_from_url(
+                args.resume, map_location='cpu', check_hash=True)
+        else:
+            args.resume = os.path.join(args.output_path, args.resume)
+            checkpoint = torch.load(args.resume, map_location='cpu')
+        model_without_ddp.load_state_dict(checkpoint['model'], strict=False)
+        if not args.eval and 'optimizer' in checkpoint and 'lr_scheduler' in checkpoint and 'epoch' in checkpoint:
+            optimizer.load_state_dict(checkpoint['optimizer'])
+            lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])
+         
+            if 'step_in_epoch' in checkpoint:
+                args.start_epoch = checkpoint['epoch']
+                args.resume_step = checkpoint['step_in_epoch']
+                args.resume_loss_sum = checkpoint.get('epoch_loss_sum', 0.0)
+                args.resume_loss_count = checkpoint.get('epoch_loss_count', 0)
+                print(
+                    f"[UNO RESUME] Step checkpoint detected: "
+                    f"epoch={args.start_epoch}, step={args.resume_step}"
+                )
+            else:
+                args.start_epoch = checkpoint['epoch'] + 1
+                args.resume_step = 0
+            # if args.start_epoch >= args.lr_drop:
+            # optimizer.param_groups[0]['lr'] *= 0.1 # TODO: mannual learning rate drop
+            # optimizer.param_groups[1]['lr'] *= 0.1
+        if (checkpoint['epoch'] % args.eval_epoch == 0 and checkpoint['epoch'] != 0) or checkpoint['epoch'] == 22:
+            test_stats = evaluate_dsgg(args.dataset_file, model, current_epoch, postprocessors, data_loader_val, device, args)
+
+    elif args.pretrained:
+        args.pretrained = os.path.join(args.output_path, args.pretrained)
+        checkpoint = torch.load(args.pretrained, map_location='cpu')
+        if args.eval:
+            current_epoch = checkpoint['epoch']
+            model_without_ddp.load_state_dict(checkpoint['model'], strict=False)
+
+            print("========== EVALUATION MODE ==========")
+            evaluate_dsgg(
+                args.dataset_file,
+                model,
+                current_epoch,
+                postprocessors,
+                data_loader_val,
+                device,
+                args
+            )
+            return
+
+    if 'pdb' not in args.output_dir:
+        writer = SummaryWriter(args.output_dir + 'curve')
+    def save_step_checkpoint(epoch, completed_step, epoch_loss_sum, epoch_loss_count):
+        # Save checkpoint after a completed optimizer update.
+        checkpoint_path = output_dir / 'checkpoint_latest.pth'
+        temporary_path = output_dir / 'checkpoint_latest.pth.tmp'
+
+        checkpoint = {
+            'model': model_without_ddp.state_dict(),
+            'optimizer': optimizer.state_dict(),
+            'lr_scheduler': lr_scheduler.state_dict(),
+            'epoch': epoch,
+            'step_in_epoch': completed_step,
+            'epoch_loss_sum': epoch_loss_sum,
+            'epoch_loss_count': epoch_loss_count,
+            'args': args,
+        }
+
+        if utils.is_main_process():
+            torch.save(checkpoint, temporary_path)
+            os.replace(temporary_path, checkpoint_path)
+            print(f"[UNO CHECKPOINT] Saved epoch={epoch}, step={completed_step}")
+
+    for epoch in range(args.start_epoch, args.epochs):
+        current_epoch = epoch
+        sampler_train.set_epoch(epoch)
+
+        # Resume from the saved position within the current epoch.
+        resume_step = getattr(args, 'resume_step', 0) if epoch == args.start_epoch else 0
+
+        if resume_step > 0:
+            if args.distributed:
+                raise RuntimeError(
+                    "Step-level resume currently supports single GPU only"
+                )
+
+            start_index = resume_step * args.batch_size
+            sampler_train.set_start_index(start_index)
+
+            print(
+                f"[UNO RESUME] Epoch {epoch}: "
+                f"skip {resume_step} batches ({start_index} samples)"
+            )
+
+        if epoch != args.start_epoch:
+            args.resume_loss_sum = 0.0
+            args.resume_loss_count = 0
+
+        train_stats = train_one_epoch(
+            model, criterion, data_loader_train, optimizer, lr_scheduler, device, epoch,
+            args.clip_max_norm, args, writer,
+            checkpoint_callback=save_step_checkpoint,
+            start_step=resume_step)
+        
+        if epoch == args.max_epochs - 1:
+            checkpoint_path = os.path.join(output_dir, 'checkpoint_last.pth')
+            utils.save_on_master({
+                'model': model_without_ddp.state_dict(),
+                'optimizer': optimizer.state_dict(),
+                'lr_scheduler': lr_scheduler.state_dict(),
+                'epoch': epoch,
+                'args': args,
+            }, checkpoint_path)
+
+        # new added save script
+        if epoch <= args.max_epochs:
+            checkpoint_path = os.path.join(output_dir, 'checkpoint_{}.pth'.format(epoch))
+            utils.save_on_master({
+                'model': model_without_ddp.state_dict(),
+                'optimizer': optimizer.state_dict(),
+                'lr_scheduler': lr_scheduler.state_dict(),
+                'epoch': epoch,
+                'args': args,
+            }, checkpoint_path)
+
+        # evaluation one epoch every some epochs and save the best model accoding to the evaluation metic
+        if (epoch < 30) and ((epoch % args.eval_epoch == 0 and epoch != 0) or (epoch == 22)):
+            test_stats = evaluate_dsgg(args.dataset_file, model, current_epoch, postprocessors, data_loader_val, device, args)
+            # test_with_stats = test_stats['with']
+            # test_semi_stats = test_stats['semi']
+            # test_no_stats = test_stats['no']
+        
+            # if performance > best_performance:
+            #     checkpoint_path = os.path.join(output_dir, 'checkpoint_best.pth')
+            #     utils.save_on_master({
+            #         'model': model_without_ddp.state_dict(),
+            #         'optimizer': optimizer.state_dict(),
+            #         'lr_scheduler': lr_scheduler.state_dict(),
+            #         'epoch': epoch,
+            #         'args': args,
+            #     }, checkpoint_path)
+            
+            #     best_performance = performance
+
+        log_stats = {'epoch': epoch,
+                    'n_parameters': n_parameters,
+                    'total_n_parameters': total_n_parameters,
+                    **{f'train_{k}': v for k, v in train_stats.items()},
+                     # **{f'test_with_{k}': v for k, v in test_with_stats.items()},
+                     # **{f'test_semi_{k}': v for k, v in test_semi_stats.items()},
+                     # **{f'test_no_{k}': v for k, v in test_no_stats.items()},
+                    }
+
+        if args.output_dir and utils.is_main_process() and epoch <= args.max_epochs:
+            with (output_dir / f"{args.dsgg_task}_training_log.txt").open("a") as f:
+                f.write(json.dumps(log_stats) + "\n")
+
+    writer.close()
+    total_time = time.time() - start_time
+    total_time_str = str(datetime.timedelta(seconds=int(total_time)))
+    print('Training time {}'.format(total_time_str))
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser('OCDSG training and evaluation script', parents=[get_dsgg_args_parser()])
+    args = parser.parse_args()
+    if args.output_dir:
+        args.output_dir = os.path.join(args.output_path, args.output_dir)
+        Path(args.output_dir).mkdir(parents=True, exist_ok=True)
+    main(args)
+
+========== engine.py ==========
+import math
+import os
+import sys
+from typing import Iterable
+import numpy as np
+import copy
+import itertools
+
+import torch
+import pdb
+import pickle
+
+import util.misc as utils
+from models.dsgg.evaluate_dsgg import BasicSceneGraphEvaluator
+import torchvision.transforms as T
+
+import cv2
+from PIL import Image
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from thop import profile
+from tqdm import tqdm
+import time
+import torch.nn.functional as F
+
+
+
+def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
+                    data_loader: Iterable, optimizer: torch.optim.Optimizer,
+                    scheduler: torch.optim.lr_scheduler,
+                    device: torch.device, epoch: int, max_norm: float = 0, 
+                    args=None, writer = None, checkpoint_callback=None, start_step=0):
+    model.train()
+    criterion.train()
+    metric_logger = utils.MetricLogger(delimiter="  ")
+    metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
+    if hasattr(criterion, 'loss_labels'):
+        metric_logger.add_meter('class_error', utils.SmoothedValue(window_size=1, fmt='{value:.2f}'))
+    elif 'obj_labels' in criterion.losses:
+        metric_logger.add_meter('obj_class_error', utils.SmoothedValue(window_size=1, fmt='{value:.2f}'))
+    header = 'Epoch: [{}]'.format(epoch)
+    print_freq = 10
+    
+    maxIter = len(data_loader)
+    cur_iter = epoch * (len(data_loader.dataset) // args.batch_size) + start_step
+    total_loss_list = []
+    epoch_loss_sum = getattr(args, 'resume_loss_sum', 0.0)
+    epoch_loss_count = getattr(args, 'resume_loss_count', 0)
+
+    for samples, targets in metric_logger.log_every(data_loader, print_freq, header):
+        samples = samples.to(device)
+        if type(targets[0]) == dict:
+            targets = [{k: v.to(device) for k, v in t.items() if k != 'filename'} for t in targets]
+        else:
+            targets = [{k: v.to(device) for k, v in t.items() if k != 'filename'} for target in targets for t in target]
+        in_targets = targets if (args.dsgg_task != 'sgdet' or args.use_matched_query) else None
+        if 'cur_idx' in targets[0].keys():
+            cur_idx = targets[0]['cur_idx'].item()
+            outputs = model(samples, targets=in_targets, cur_idx=cur_idx)
+        else:
+            outputs = model(samples, targets=in_targets)
+        if len(targets) > 1 and args.dsgg_task == 'sgdet' and args.dataset_file == 'multi':
+            # pdb.set_trace()
+            targets = [targets[0]]
+        loss_dict = criterion(outputs, targets)
+        weight_dict = criterion.weight_dict
+        losses = sum(loss_dict[k] * weight_dict[k] for k in loss_dict.keys() if k in weight_dict)
+        
+        # # reduce losses over all GPUs for logging purposes
+        loss_dict_reduced = utils.reduce_dict(loss_dict)
+        loss_dict_reduced_unscaled = {f'{k}_unscaled': v
+                                      for k, v in loss_dict_reduced.items()}
+        loss_dict_reduced_scaled = {k: v * weight_dict[k]
+                                    for k, v in loss_dict_reduced.items() if k in weight_dict}
+        losses_reduced_scaled = sum(loss_dict_reduced_scaled.values())
+
+        loss_value = losses_reduced_scaled.item()
+
+        if not math.isfinite(loss_value):
+            print("Loss is {}, stopping training".format(loss_value))
+            print(loss_dict_reduced)
+            sys.exit(1)
+
+        optimizer.zero_grad()
+        losses.backward()
+        if max_norm > 0:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
+        optimizer.step()
+
+        if hasattr(model, 'module'):
+            torch.clamp_(model.module.logit_scale.data, max=np.log(100))
+        else:
+            torch.clamp_(model.logit_scale.data, max=np.log(100))
+
+
+        metric_logger.update(loss=loss_value, **loss_dict_reduced_scaled, **loss_dict_reduced_unscaled)
+        if hasattr(criterion, 'loss_labels'):
+            metric_logger.update(class_error=loss_dict_reduced['class_error'])
+        elif 'obj_class_error' in loss_dict_reduced.keys():
+            metric_logger.update(obj_class_error=loss_dict_reduced['obj_class_error'])
+        if 'sub_pointer_error' in loss_dict_reduced.keys():
+            metric_logger.update(sub_pointer_error=loss_dict_reduced['sub_pointer_error'])
+        if 'obj_pointer_error' in loss_dict_reduced.keys():
+            metric_logger.update(obj_pointer_error=loss_dict_reduced['obj_pointer_error'])
+        metric_logger.update(lr=optimizer.param_groups[0]["lr"])
+
+        if writer is not None:
+            writer.add_scalar('loss/total_loss', loss_value, cur_iter)
+            for k, v in loss_dict_reduced.items():
+                writer.add_scalar('loss/{}'.format(k), v, cur_iter)
+        cur_iter += 1
+        total_loss_list.append(loss_value)
+        epoch_loss_sum += loss_value
+        epoch_loss_count += 1
+
+        # Periodic checkpoint callback after optimizer update.
+        completed_step = start_step + len(total_loss_list)
+        save_steps = getattr(args, 'save_steps', 0)
+
+        if (checkpoint_callback is not None
+                and save_steps > 0
+                and completed_step % save_steps == 0):
+            checkpoint_callback(
+                epoch, completed_step,
+                epoch_loss_sum, epoch_loss_count
+            )
+
+        # Optional step limit for short training tests.
+        max_train_steps = getattr(args, 'max_train_steps', 0)
+        if max_train_steps > 0 and len(total_loss_list) >= max_train_steps:
+            print(f"[UNO DEBUG] Reached {max_train_steps} training steps.")
+            break
+
+    if args.lr_drop != 0:
+        scheduler.step()
+    else:   
+        scheduler.step(epoch_loss_sum / max(epoch_loss_count, 1))
+
+
+    # gather the stats from all processes
+    metric_logger.synchronize_between_processes()
+    print("Averaged stats:", metric_logger)
+    return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+
+
+@torch.no_grad()
+def evaluate_dsgg(dataset_file, model, epoch, postprocessors, data_loader, device, args):
+    model.eval()
+    prefix = ""
+    if args.eval:
+        prefix = "_testing"
+    evaluator1 = BasicSceneGraphEvaluator(args=args, mode=args.dsgg_task, iou_threshold=0.5, model_version=args.pretrained, save_file=f'{args.output_dir}/ep{epoch}{prefix}_{args.dsgg_task}_eval.txt', constraint='with', nms_filter=args.use_nms_filter)
+    evaluator2 = BasicSceneGraphEvaluator(args=args, mode=args.dsgg_task, iou_threshold=0.5, model_version=args.pretrained, save_file=f'{args.output_dir}/ep{epoch}{prefix}_{args.dsgg_task}_eval.txt', constraint='no', nms_filter=args.use_nms_filter)
+
+    metric_logger = utils.MetricLogger(delimiter="  ")
+    header = 'Test:'
+    save_prediction = False
+    preds_dict = {}
+    to_test = 1000
+    for samples, targets in metric_logger.log_every(data_loader, 10, header):
+        # samples.tensors = samples.tensors.half() # TODO
+        samples = samples.to(device)
+        if type(targets[0]) == list:
+            targets = [{k: v.to(device) if type(v) == torch.tensor else v for k, v in t.items() if k != 'filename'} for target in targets for t in target]
+        in_targets = targets if (args.dsgg_task != 'sgdet' or args.use_matched_query) else None
+        if 'cur_idx' in targets[0].keys():
+            cur_idx = targets[0]['cur_idx'].item()
+            outputs = model(samples, targets=in_targets, cur_idx=cur_idx)
+        else:
+            outputs = model(samples, targets=in_targets)
+        if len(targets) > 1 and args.dsgg_task == 'sgdet' and args.dataset_file == 'multi':
+            targets = [targets[0]]
+
+        # if args.dsgg_task == 'sgdet':
+        #     if args.dataset_file == 'multi':
+        #         targets = [{k: v.to(device) if type(v) == torch.tensor else v for k, v in t.items() } for target in targets for t in target]
+        #         if 'cur_idx' in targets[0].keys():
+        #             cur_idx = targets[0]['cur_idx'].item()
+        #     in_targets = targets
+        # if 'cur_idx' in targets[0].keys():
+        #     cur_idx = targets[0]['cur_idx'].item()
+        #     outputs = model(samples, targets=in_targets, cur_idx=cur_idx)
+        # else:
+        #     outputs = model(samples, targets=in_targets)
+
+        orig_target_sizes = torch.stack([t["orig_size"] for t in targets], dim=0)
+        # scores = outputs['pred_obj_logits'].max(-1)[0] # * outputs['pred_attn_logits'].max(-1)[0] * outputs['pred_spatial_logits'].max(-1)[0] * outputs['pred_contacting_logits'].max(-1)[0]
+        # sorted_idx_topk = scores[0].sort()[1].cpu().numpy()[::-1][:5]
+        # for idx in sorted_idx_topk: # plot 3 queries
+        #     ins_mask = outputs['ins_attn_weight'][0, idx].cpu().numpy()
+        #     rel_mask = outputs['rel_attn_weight'][0, idx].cpu().numpy()
+        #     plot_attn_weight(ins_mask, targets[0]['img_path'], 'query_{}_ins'.format(idx))
+        #     plot_attn_weight(rel_mask, targets[0]['img_path'], 'query_{}_rel'.format(idx))
+
+        # to_test -= 1
+        # if to_test == 0:
+        #     break
+        # # continue
+
+        if args.dsgg_task == 'sgdet':
+            results = postprocessors['dsgg'](outputs, orig_target_sizes)
+        else:
+            cur_idx = 0
+            if args.dataset_file == 'multi':
+                cur_idx = targets[0]['cur_idx']
+                targets = [targets[cur_idx]]
+            if args.seq_sort:
+                results = postprocessors['dsgg'](outputs, targets, cur_idx)
+            else:
+                results = postprocessors['dsgg'](outputs, targets)
+        # ===== UNO DEBUG START =====
+        if not hasattr(evaluate_dsgg, "_debug_printed"):
+            evaluate_dsgg._debug_printed = True
+
+            gt = targets[0]
+            pred = results[0]
+
+            print("\n========== UNO DEBUG ==========")
+            print("GT boxes shape:", gt["boxes"].shape)
+            print("GT boxes first 3:", gt["boxes"][:3])
+            print("GT boxes min/max:",
+                  gt["boxes"].min().item(),
+                  gt["boxes"].max().item())
+
+            print("Pred boxes shape:", pred["pred_boxes"].shape)
+            print("Pred boxes first 3:", pred["pred_boxes"][:3])
+            print("Pred boxes min/max:",
+                  pred["pred_boxes"].min(),
+                  pred["pred_boxes"].max())
+
+            print("GT labels:", gt["labels"][:10])
+            print("Pred labels:", pred["pred_labels"][:10])
+            print("Pred scores:", pred["pred_scores"][:10])
+            print("Pred pair indices:", pred["pair_idx"][:5])
+
+            print("Attention first 3:",
+                  pred["attention_distribution"][:3])
+            print("Spatial first 3:",
+                  pred["spatial_distribution"][:3])
+            print("Contacting first 3:",
+                  pred["contacting_distribution"][:3])
+            print("========== DEBUG END ==========\n")
+        # ===== UNO DEBUG END =====
+
+        if save_prediction:
+            preds_dict[targets[0]['img_path']] = results
+
+        evaluator1.evaluate_scene_graph(targets, results)
+        evaluator2.evaluate_scene_graph(targets, results)
+        # to_test -= 1
+        # if to_test == 0:
+        #     break
+    metric_logger.synchronize_between_processes()
+
+    # if save_prediction:
+    #     with open('sgdet_single_preds_dict.pkl', 'wb') as f:
+    #         pickle.dump(preds_dict, f)
+
+    stats = {}
+    print('-------------------------with constraint-------------------------------')
+    stats['with'] = evaluator1.print_stats()
+    print('-------------------------no constraint-------------------------------')
+    stats['no'] = evaluator2.print_stats()
+
+    return stats
+
+========== util/arg_parser.py ==========
+import argparse
+
+def get_pvsg_args_parser():
+    parser = argparse.ArgumentParser('PVSG Hyperparameters', add_help=False)
+    parser.add_argument('--seed', default=42, type=int)
+    parser.add_argument('--lr', default=1e-4, type=float)
+    parser.add_argument('--lr_drop', default=0, type=int)
+    parser.add_argument('--batch_size', default=32, type=int)
+    parser.add_argument('--weight_decay', default=1e-4, type=float)
+    parser.add_argument('--epochs', default=90, type=int)
+    parser.add_argument('--max_epochs', default=30, type=int)
+    parser.add_argument('--clip_max_norm', default=0.1, type=float,
+                        help='gradient clipping max norm')
+    parser.add_argument('--image_size', default=448, type=int)
+    parser.add_argument('--image_size_test', default=448, type=int)
+
+    #loss Hyperparameters
+    parser.add_argument('--use_new_seg', action='store_true', default=False)
+    parser.add_argument('--use_matched_query', action='store_true', default=False)
+    parser.add_argument('--no_aux_loss', dest='aux_loss', action='store_false',
+                        help="Disables auxiliary decoding losses (loss at each layer)")
+    
+    #Matcher Hyperparameters
+    parser.add_argument('--set_cost_mask', default=2.5, type=float,
+                        help="L1 mask coefficient in the matching cost")
+    parser.add_argument('--set_cost_dice', default=2.5, type=float,
+                        help="L1 mask coefficient in the matching cost")
+    parser.add_argument('--set_cost_obj_class', default=2, type=float,
+                        help="Object class coefficient in the matching cost")
+    parser.add_argument('--set_cost_rel_class', default=1, type=float)
+    parser.add_argument('--set_cost_pointer', default=20, type=float)
+
+    #Loss coefficients Hyperparameters
+    parser.add_argument('--mask_loss_coef', default=2.5, type=float)
+    parser.add_argument('--dice_loss_coef', default=2.5, type=float)
+    parser.add_argument('--obj_loss_coef', default=2, type=float)
+    parser.add_argument('--rel_loss_coef', default=10, type=float)
+    parser.add_argument('--pointer_loss_coef', default=1, type=float)    
+    
+    parser.add_argument('--pointer_temperature', default=0.05, type=float)
+
+    parser.add_argument('--alpha', default=0.5, type=float, help='focal loss alpha')
+    parser.add_argument('--eos_coef', default=0.1, type=float,
+                        help="Relative classification weight of the no-object class")
+    
+    #Mask training Hyperparameters
+    parser.add_argument('--oversample_ratio', default=3.0, type=float)
+    parser.add_argument('--importance_sample_ratio', default=0.75, type=float)
+    parser.add_argument('--train_num_points', default=112*112, type=int)
+    
+    #DINO Hyperparameters
+    parser.add_argument('--dino_version', default='v2', type=str)
+    parser.add_argument('--dino_type', default='vit_large', type=str)
+    
+    #Seg Head
+    parser.add_argument('--dino_layer_list', default=[22], type=list) # +1 to find real layers since layer start from 0
+    parser.add_argument('--dino_layer_dim', default=[1024, 1024, 1024], type=list) # +1 to find real layers since layer start from 0
+    parser.add_argument('--seg_hidden_dim', default=256, type=int)
+    parser.add_argument('--final_output_dim', default=512, type=int)
+    parser.add_argument('--max_per_image', default=100, type=int)
+    parser.add_argument('--object_mask_thr', default=0.5, type=float)
+    parser.add_argument('--object_cls_thr', default=0.5, type=float)
+    parser.add_argument('--iou_thr', default=0.8, type=float)
+    parser.add_argument('--filter_low_score', default=True, type=bool)
+    parser.add_argument('--INSTANCE_OFFSET', default=1000, type=int) #pan_id = ins_id * INSTANCE_OFFSET + cat_id
+    parser.add_argument('--train_seg_only', action='store_true', default=False)
+
+    #Slot Attention Hyperparameters
+    parser.add_argument('--use_pos_slot', action='store_true',
+                        help="use pointer matching, default not use")
+    parser.add_argument('--slot_iters', default=3, type=int)
+    parser.add_argument('--num_object_slots', default=80, type=int)
+    parser.add_argument('--num_relation_slots', default=64, type=int)
+    parser.add_argument('--slot_hidden_dim', default=256, type=int)
+
+    # Data Hyperparameters
+    parser.add_argument('--pretrained', type=str, default='',
+                        help='Pretrained model path')
+    parser.add_argument('--dataset_file', default='single')
+    parser.add_argument('--code_path', type=str, default='')
+    parser.add_argument('--data_path', type=str, default='')
+    parser.add_argument('--output_path', type=str, default='')
+    parser.add_argument('--output_dir', default='test',
+                        help='path where to save, empty for no saving')
+    
+    # Training Hyperparameters
+    parser.add_argument('--resume', default='', help='resume from checkpoint')
+    parser.add_argument('--start_epoch', default=0, type=int, metavar='N',
+                        help='start epoch')
+    parser.add_argument('--eval_epoch', default=5, type=int,
+                        help='eval epoch')
+    parser.add_argument('--eval', action='store_true')
+    parser.add_argument('--eval_mode', default='vpq', type=str)
+
+    # Distributed Training Hyperparameters
+    parser.add_argument('--device', default='cuda',
+                        help='device to use for training / testing')
+    parser.add_argument('--num_workers', default=0, type=int)
+    parser.add_argument('--world_size', default=1, type=int,
+                        help='number of distributed processes')
+    parser.add_argument('--dist_url', default='env://', help='url used to set up distributed training')
+    
+    # Eval Hyperparameters
+    parser.add_argument('--use_nms_filter', action='store_true', help='Use pair nms filter, default not use')
+    parser.add_argument('--thres_nms', default=0.7, type=float)
+    parser.add_argument('--nms_alpha', default=1.0, type=float)
+    parser.add_argument('--nms_beta', default=0.5, type=float)
+    parser.add_argument('--json_file', default='results.json', type=str)
+    parser.add_argument('--cache_mode', action='store_true', default=False)
+
+
+    # PVSG Hyperparameters
+    parser.add_argument('--num_thing_classes', type=int, default=115, # TODO
+                        help="Number of thing classes")
+    parser.add_argument('--num_stuff_classes', type=int, default=11, # TODO
+                        help="Number of stuff classes") 
+    parser.add_argument('--num_obj_classes', type=int, default=126, # TODO
+                        help="Number of object classes")
+    parser.add_argument('--num_rel_classes', default=57, type=int)
+    parser.add_argument('--dsgg_task', default='pvsg', type=str)
+    parser.add_argument('--seq_sort', action='store_true', default=False)
+
+    parser.add_argument('--obj_reweight', action='store_true', default=False)
+    parser.add_argument('--rel_reweight', action='store_true', default=False)
+    parser.add_argument('--use_static_weights', action='store_true', default=False)
+    parser.add_argument('--queue_size', default=4704*1.0, type=float,
+                        help='Maxsize of queue for obj and verb reweighting, default 1 epoch')
+    parser.add_argument('--p_obj', default=0.7, type=float,
+                        help='Reweighting parameter for obj')
+    parser.add_argument('--p_rel', default=0.7, type=float,
+                        help='Reweighting parameter for verb')
+    parser.add_argument('--subject_category_id', default=1, type=int)
+    parser.add_argument('--verb_loss_type', type=str, default='focal',
+                        help='Loss type for the verb classification')
+
+    return parser
+
+
+def get_dsgg_args_parser():
+    parser = argparse.ArgumentParser('OCDSG Hyperparameters', add_help=False)
+    parser.add_argument('--seed', default=42, type=int)
+    parser.add_argument('--lr', default=1e-3, type=float)
+    parser.add_argument('--lr_drop', default=0, type=int)
+    parser.add_argument('--batch_size', default=2, type=int)
+    parser.add_argument('--weight_decay', default=1e-4, type=float)
+    parser.add_argument('--epochs', default=90, type=int)
+    parser.add_argument('--max_epochs', default=30, type=int)
+    parser.add_argument('--save_steps', default=1000, type=int, help='Save checkpoint every N training steps')
+    parser.add_argument('--max_train_steps', default=0, type=int)
+    parser.add_argument('--clip_max_norm', default=0.1, type=float,
+                        help='gradient clipping max norm')
+    parser.add_argument('--image_size', default=448, type=int)
+    parser.add_argument('--image_size_test', default=448, type=int)
+
+    #loss Hyperparameters
+    parser.add_argument('--use_pos_slot', action='store_true',
+                        help="use pointer matching, default not use")
+    parser.add_argument('--use_pointer_matching', action='store_true',
+                        help="use pointer matching, default not use")
+    parser.add_argument('--use_matching', action='store_true',
+                        help="Use obj/sub matching 2class loss in first decoder, default not use")
+    parser.add_argument('--use_matched_query', action='store_true', default=False)
+    parser.add_argument('--no_aux_loss', dest='aux_loss', action='store_false',
+                        help="Disables auxiliary decoding losses (loss at each layer)")
+    
+    #Matcher Hyperparameters
+    parser.add_argument('--set_cost_bbox', default=2.5, type=float,
+                        help="L1 box coefficient in the matching cost")
+    parser.add_argument('--set_cost_giou', default=2, type=float,
+                        help="giou box coefficient in the matching cost")
+    parser.add_argument('--set_cost_obj_class', default=1, type=float,
+                        help="Object class coefficient in the matching cost")
+    parser.add_argument('--set_cost_matching', default=1, type=float,
+                        help="Sub and obj box matching coefficient in the matching cost")
+    parser.add_argument('--set_cost_rel_class', default=1, type=float)
+    parser.add_argument('--set_cost_pointer', default=1, type=float)
+
+    #Loss coefficients Hyperparameters
+    parser.add_argument('--bbox_loss_coef', default=2.5, type=float)
+    parser.add_argument('--giou_loss_coef', default=2, type=float)
+    parser.add_argument('--obj_loss_coef', default=1, type=float)
+    parser.add_argument('--rel_loss_coef', default=1, type=float)
+    parser.add_argument('--pointer_loss_coef', default=1, type=float)
+    parser.add_argument('--alpha', default=0.5, type=float, help='focal loss alpha')
+    parser.add_argument('--matching_loss_coef', default=1, type=float)
+    parser.add_argument('--eos_coef', default=0.1, type=float,
+                        help="Relative classification weight of the no-object class")
+    
+    parser.add_argument('--pointer_temperature', default=0.05, type=float)
+    #DINO Hyperparameters
+    parser.add_argument('--dino_version', default='v2', type=str)
+    parser.add_argument('--dino_type', default='vit_large', type=str)
+    parser.add_argument('--dino_layer', default=22, type=int) # +1 to find real layers since layer start from 0
+
+    #Slot Attention Hyperparameters
+    parser.add_argument('--slot_iters', default=3, type=int)
+    parser.add_argument('--num_object_slots', default=24, type=int)
+    parser.add_argument('--num_relation_slots', default=24, type=int)
+    parser.add_argument('--slot_hidden_dim', default=256, type=int)
+    parser.add_argument('--position_embedding', default='sine', type=str, choices=('sine', 'learned'),
+                        help="Type of positional embedding to use on top of the image features")
+    # Data Hyperparameters
+    parser.add_argument('--pretrained', type=str, default='',
+                        help='Pretrained model path')
+    parser.add_argument('--dataset_file', default='single')
+    parser.add_argument('--code_path', type=str, default='')
+    parser.add_argument('--data_path', type=str, default='')
+    parser.add_argument('--output_path', type=str, default='')
+    parser.add_argument('--output_dir', default='',
+                        help='path where to save, empty for no saving')
+    
+    # Training Hyperparameters
+    parser.add_argument('--resume', default='', help='resume from checkpoint')
+    parser.add_argument('--hold', default='', help='resume from checkpoint')
+    parser.add_argument('--start_epoch', default=0, type=int, metavar='N',
+                        help='start epoch')
+    parser.add_argument('--eval_epoch', default=5, type=int,
+                        help='eval epoch')
+    parser.add_argument('--eval', action='store_true')
+    parser.add_argument('--eval_mode', default='acc', type=str)
+    parser.add_argument('--type_slot_viz', default='obj', type=str)
+
+
+    # Distributed Training Hyperparameters
+    parser.add_argument('--device', default='cuda',
+                        help='device to use for training / testing')
+    parser.add_argument('--num_workers', default=0, type=int)
+    parser.add_argument('--world_size', default=1, type=int,
+                        help='number of distributed processes')
+    parser.add_argument('--dist_url', default='env://', help='url used to set up distributed training')
+    
+    # Eval Hyperparameters
+    parser.add_argument('--use_nms_filter', action='store_true', help='Use pair nms filter, default not use')
+    parser.add_argument('--thres_nms', default=0.7, type=float)
+    parser.add_argument('--nms_alpha', default=1.0, type=float)
+    parser.add_argument('--nms_beta', default=0.5, type=float)
+    parser.add_argument('--json_file', default='results.json', type=str)
+
+    parser.add_argument('--cache_mode', action='store_true', default=False)
+
+    # DSGG Hyperparameters
+    parser.add_argument('--num_obj_classes', type=int, default=36, # TODO
+                        help="Number of object classes")
+    parser.add_argument('--num_attn_classes', default=3, type=int)
+    parser.add_argument('--num_spatial_classes', default=6, type=int)
+    parser.add_argument('--num_contacting_classes', default=17, type=int)
+    parser.add_argument('--dsgg_task', default='sgdet', type=str)
+    parser.add_argument('--seq_sort', action='store_true', default=False)
+
+    parser.add_argument('--obj_reweight', action='store_true', default=False)
+    parser.add_argument('--rel_reweight', action='store_true', default=False)
+    parser.add_argument('--use_static_weights', action='store_true', default=False)
+    parser.add_argument('--queue_size', default=4704*1.0, type=float,
+                        help='Maxsize of queue for obj and verb reweighting, default 1 epoch')
+    parser.add_argument('--p_obj', default=0.7, type=float,
+                        help='Reweighting parameter for obj')
+    parser.add_argument('--p_rel', default=0.7, type=float,
+                        help='Reweighting parameter for verb')
+    parser.add_argument('--subject_category_id', default=1, type=int)
+    parser.add_argument('--verb_loss_type', type=str, default='focal',
+                        help='Loss type for the verb classification')
+
+
+    return parser

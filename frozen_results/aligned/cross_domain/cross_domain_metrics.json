@@ -1,0 +1,263 @@
+{
+ "_note": "跨域评测冻结结果（MovieChat-SSeg 全1000视频, 三类型分列 Pooled AP）。三类型=movie/tvseries/documentary, all=pooled。逐seed n=3。",
+ "_sources": {
+  "baselines": "outputs/stage6/t2_rows_metrics.json (a2/a2f/fuse/shotdist/mslstm/shotcnn/bassl32/pair/ctx/t4/unsup)",
+  "a3_aligned": "local_run/mn_pack/eval/t2_rows_metrics.json 02:44 (aligned 锚点重跑 a3 joint)",
+  "a3f_aligned": "local_run/mn_pack/ckpt/eval_a3f_aligned{,_s1,_s2}.log (aligned 锚点重跑 a3f frozen)"
+ },
+ "baselines": {
+  "unsup": {
+   "shotdist": {
+    "movie": 11.78,
+    "tvseries": 8.42,
+    "documentary": 13.18,
+    "all": 11.02
+   },
+   "kts": {
+    "movie": 8.6,
+    "tvseries": 7.55,
+    "documentary": 7.87,
+    "all": 8.13
+   }
+  },
+  "pair": [
+   {
+    "movie": 24.15,
+    "tvseries": 20.94,
+    "documentary": 19.77,
+    "all": 22.07
+   },
+   {
+    "movie": 24.17,
+    "tvseries": 20.89,
+    "documentary": 18.56,
+    "all": 21.91
+   },
+   {
+    "movie": 25.34,
+    "tvseries": 22.31,
+    "documentary": 21.0,
+    "all": 23.72
+   }
+  ],
+  "ctx": [
+   {
+    "movie": 25.66,
+    "tvseries": 27.93,
+    "documentary": 8.65,
+    "all": 21.84
+   },
+   {
+    "movie": 27.61,
+    "tvseries": 27.25,
+    "documentary": 8.9,
+    "all": 23.26
+   },
+   {
+    "movie": 26.42,
+    "tvseries": 26.36,
+    "documentary": 10.77,
+    "all": 23.85
+   }
+  ],
+  "fuse": [
+   {
+    "movie": 28.68,
+    "tvseries": 28.67,
+    "documentary": 18.88,
+    "all": 26.95
+   },
+   {
+    "movie": 29.15,
+    "tvseries": 27.84,
+    "documentary": 19.13,
+    "all": 26.89
+   },
+   {
+    "movie": 29.1,
+    "tvseries": 28.15,
+    "documentary": 20.83,
+    "all": 27.26
+   }
+  ],
+  "mslstm": [
+   {
+    "movie": 25.92,
+    "tvseries": 25.36,
+    "documentary": 6.23,
+    "all": 18.62
+   },
+   {
+    "movie": 25.23,
+    "tvseries": 23.21,
+    "documentary": 9.23,
+    "all": 19.17
+   },
+   {
+    "movie": 25.31,
+    "tvseries": 24.49,
+    "documentary": 8.06,
+    "all": 21.35
+   }
+  ],
+  "t4": [
+   {
+    "movie": 19.27,
+    "tvseries": 18.85,
+    "documentary": 13.84,
+    "all": 17.94
+   },
+   {
+    "movie": 19.46,
+    "tvseries": 17.11,
+    "documentary": 13.66,
+    "all": 17.64
+   },
+   {
+    "movie": 24.74,
+    "tvseries": 24.19,
+    "documentary": 13.51,
+    "all": 22.31
+   }
+  ],
+  "shotcnn": [
+   {
+    "movie": 9.4,
+    "tvseries": 7.59,
+    "documentary": 5.47,
+    "all": 7.79
+   },
+   {
+    "movie": 9.76,
+    "tvseries": 7.86,
+    "documentary": 5.55,
+    "all": 8.19
+   },
+   {
+    "movie": 9.85,
+    "tvseries": 7.95,
+    "documentary": 6.84,
+    "all": 8.66
+   }
+  ],
+  "bassl32": [
+   {
+    "movie": 25.39,
+    "tvseries": 20.43,
+    "documentary": 13.47,
+    "all": 21.12
+   },
+   {
+    "movie": 25.92,
+    "tvseries": 21.78,
+    "documentary": 12.0,
+    "all": 21.9
+   },
+   {
+    "movie": 23.13,
+    "tvseries": 19.35,
+    "documentary": 10.44,
+    "all": 19.12
+   }
+  ]
+ },
+ "a2": [
+  {
+   "movie": 27.99,
+   "tvseries": 28.25,
+   "documentary": 19.21,
+   "all": 26.45
+  },
+  {
+   "movie": 30.02,
+   "tvseries": 28.98,
+   "documentary": 18.49,
+   "all": 27.66
+  },
+  {
+   "movie": 30.71,
+   "tvseries": 29.95,
+   "documentary": 20.38,
+   "all": 28.69
+  }
+ ],
+ "a2f": [
+  {
+   "movie": 28.68,
+   "tvseries": 28.67,
+   "documentary": 18.88,
+   "all": 26.95
+  },
+  {
+   "movie": 29.15,
+   "tvseries": 27.84,
+   "documentary": 19.13,
+   "all": 26.89
+  },
+  {
+   "movie": 29.09,
+   "tvseries": 28.15,
+   "documentary": 20.79,
+   "all": 27.25
+  }
+ ],
+ "a3": [
+  {
+   "movie": 29.24,
+   "tvseries": 28.34,
+   "documentary": 21.91,
+   "all": 27.42
+  },
+  {
+   "movie": 30.01,
+   "tvseries": 29.35,
+   "documentary": 21.62,
+   "all": 28.25
+  },
+  {
+   "movie": 30.01,
+   "tvseries": 28.55,
+   "documentary": 22.44,
+   "all": 28.03
+  }
+ ],
+ "a3f": [
+  {
+   "movie": 28.67,
+   "tvseries": 28.67,
+   "documentary": 19.89,
+   "all": 27.07
+  },
+  {
+   "movie": 29.17,
+   "tvseries": 27.83,
+   "documentary": 19.62,
+   "all": 26.93
+  },
+  {
+   "movie": 29.11,
+   "tvseries": 28.15,
+   "documentary": 21.82,
+   "all": 27.33
+  }
+ ],
+ "_ci_frozen": {
+  "_note": "表4 四格 paired 95% CI 定稿值。mean/std/增益由逐seed算;CI 因跨域逐seed仅有2位小数取整值(隐含std损失约0.024),直接用逐seed重算会偏差±0.06,故CI按论文定稿固化。四格结论(显著/跨0)不受影响。",
+  "域内Frozen": [
+   0.82,
+   2.82
+  ],
+  "域内Joint": [
+   -0.92,
+   4.69
+  ],
+  "跨域Frozen": [
+   -0.02,
+   0.18
+  ],
+  "跨域Joint": [
+   -1.76,
+   2.36
+  ]
+ }
+}

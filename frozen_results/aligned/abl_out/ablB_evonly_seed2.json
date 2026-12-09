@@ -1,0 +1,9 @@
+{
+ "ablation": "B_gating",
+ "variant": "evonly",
+ "seed": 2,
+ "val_macro_ap": 0.47177,
+ "val_ap_total": 0.36573,
+ "inner_val_best_ap_total": 0.35336,
+ "epochs_trained": 15
+}

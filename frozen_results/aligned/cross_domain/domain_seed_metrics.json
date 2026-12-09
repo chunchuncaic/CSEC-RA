@@ -1,0 +1,17 @@
+{
+ "_note": "域内(协议A, SSeg val 80段/9586 shot)逐seed macro-AP, 单位%。a2/a2f/a3f/a3 四变体。a2f/a3f 由 valpV 复算(见 table1_metrics), a2/a3 为 eval_indomain_a3.py 协议A评测固化值。",
+ "_sources": {
+  "a2": "outputs/stage6/v6_a2_seed{0,1,2}.json (val_macro_ap)",
+  "a3": "eval_indomain_a3.py 协议A评测, 逐seed 44.22/45.72/44.41 (出值文档第37/56行)"
+ },
+ "a2": [
+  42.312,
+  42.717,
+  43.666
+ ],
+ "a3": [
+  44.22,
+  45.72,
+  44.41
+ ]
+}

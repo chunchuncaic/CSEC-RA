@@ -1,0 +1,22 @@
+{
+ "a3": [
+  {
+   "movie": 29.24,
+   "tvseries": 28.34,
+   "documentary": 21.91,
+   "all": 27.42
+  },
+  {
+   "movie": 30.01,
+   "tvseries": 29.35,
+   "documentary": 21.62,
+   "all": 28.25
+  },
+  {
+   "movie": 30.01,
+   "tvseries": 28.55,
+   "documentary": 22.44,
+   "all": 28.03
+  }
+ ]
+}

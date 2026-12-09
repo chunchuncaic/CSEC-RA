@@ -1,0 +1,12 @@
+{
+ "arch": "fuse",
+ "seed": 1,
+ "lr": 0.0003,
+ "val_macro_ap": 0.44529,
+ "val_ap_total": 0.33275,
+ "inner_val_best_ap_total": 0.32356,
+ "epochs_trained": 25,
+ "w_pair": 1.1107,
+ "w_ctx": 0.7286,
+ "b0": -0.1873
+}

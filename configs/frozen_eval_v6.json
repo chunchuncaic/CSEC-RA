@@ -1,0 +1,123 @@
+{
+ "frozen": {
+  "frozen_config": {
+   "mode": "global",
+   "w2": 0.1,
+   "zone_lo": 0.05,
+   "zone_hi": 0.4,
+   "wb": 0.06,
+   "wr": 0.12,
+   "bm_rule": "overlap"
+  },
+  "selection": "train-only 5-fold OOF AP",
+  "oof_AP": 0.4047,
+  "old_test_tuned_config": {
+   "mode": "rescue",
+   "w2": 0.15,
+   "zone_lo": 0.1,
+   "zone_hi": 0.5,
+   "wb": 0.04,
+   "wr": 0.09,
+   "bm_rule": "overlap"
+  },
+  "old_cfg_oof_AP": 0.403,
+  "complementarity_zone": {
+   "n_zone": 95347,
+   "n_pos_zone": 5642,
+   "AP_bm_zone": 0.1137,
+   "AP_rr_zone": 0.1529,
+   "AP_coarse_zone": 0.2034,
+   "AP_fused_zone": 0.2234
+  },
+  "reranker": "MLP h=128, 5-fold GroupKFold cross-fit, 3 seeds mean",
+  "timestamp": "2026-11-08 04:21:15"
+ },
+ "test_eval": {
+  "frozen": {
+   "AP": 0.4354,
+   "AP_micro": 0.3601,
+   "best_F1_shot": 0.4802,
+   "cut_F1@5s": 0.2078,
+   "cut_P@5s": 0.1218,
+   "cut_R@5s": 0.7075,
+   "boundary_MAE_s": 5.51,
+   "scene_node_P/R/F1": [
+    0.0597,
+    0.3106,
+    0.1002
+   ],
+   "succession_edge_P/R/F1": [
+    0.005,
+    0.0292,
+    0.0086
+   ],
+   "n_pred_cuts": 6776,
+   "n_gt_cuts": 1166,
+   "n_peak_out_of_shot(clip前)": 6266,
+   "config": {
+    "mode": "global",
+    "w2": 0.1,
+    "zone_lo": 0.05,
+    "zone_hi": 0.4,
+    "wb": 0.06,
+    "wr": 0.12,
+    "bm_rule": "overlap"
+   }
+  },
+  "old(test-tuned,同reranker)": {
+   "AP": 0.4517,
+   "AP_micro": 0.3711,
+   "best_F1_shot": 0.4956,
+   "cut_F1@5s": 0.2507,
+   "cut_P@5s": 0.1603,
+   "cut_R@5s": 0.5755,
+   "boundary_MAE_s": 9.35,
+   "scene_node_P/R/F1": [
+    0.1251,
+    0.4079,
+    0.1915
+   ],
+   "succession_edge_P/R/F1": [
+    0.0127,
+    0.0455,
+    0.0198
+   ],
+   "n_pred_cuts": 4186,
+   "n_gt_cuts": 1166,
+   "n_peak_out_of_shot(clip前)": 3989,
+   "config": {
+    "mode": "rescue",
+    "w2": 0.15,
+    "zone_lo": 0.1,
+    "zone_hi": 0.5,
+    "wb": 0.04,
+    "wr": 0.09,
+    "bm_rule": "overlap"
+   }
+  },
+  "frozen_peak_raw(不裁剪对照)": {
+   "AP": 0.4354,
+   "AP_micro": 0.3601,
+   "best_F1_shot": 0.4802,
+   "cut_F1@5s": 0.2615,
+   "cut_P@5s": 0.1661,
+   "cut_R@5s": 0.6149,
+   "boundary_MAE_s": 6.71,
+   "scene_node_P/R/F1": [
+    0.1014,
+    0.3406,
+    0.1563
+   ],
+   "succession_edge_P/R/F1": [
+    0.0151,
+    0.0557,
+    0.0237
+   ],
+   "n_pred_cuts": 4317,
+   "n_gt_cuts": 1166,
+   "n_peak_out_of_shot(clip前)": 0
+  }
+ },
+ "note": "历史参考：旧链 ts v5r(T2=.15,bm=.04,rr5=.09) 报告 AP=0.3947（其权重在 test 上选出）",
+ "elapsed_s": 170
+}

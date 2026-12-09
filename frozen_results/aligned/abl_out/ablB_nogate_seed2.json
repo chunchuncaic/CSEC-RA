@@ -1,0 +1,9 @@
+{
+ "ablation": "B_gating",
+ "variant": "nogate",
+ "seed": 2,
+ "val_macro_ap": 0.46737,
+ "val_ap_total": 0.36221,
+ "inner_val_best_ap_total": 0.34934,
+ "epochs_trained": 6
+}

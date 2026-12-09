@@ -1,0 +1,74 @@
+% ============================================================
+% 表 2 / 表 4 / 表 7（对齐口径真值，booktabs 版）
+% 版式与论文原稿一致，仅数值更新。
+% 依赖: \usepackage{booktabs}
+% ============================================================
+
+% ---------------- Table 2 ----------------
+\begin{table*}[t]
+\centering
+\small
+\caption{Zero-shot transfer from MovieNet-SSeg to MovieChat-SSeg. Pooled AP (\%) is
+computed over the candidate cuts in each category and over all target cuts in the
+Overall column. An asterisk identifies a shared-protocol baseline. Ours uses joint
+training (a3).}
+\label{tab:transfer}
+\begin{tabular}{lcccc}
+\toprule
+Method & Movies & Television & Documentaries & Overall \\
+\midrule
+ShotDist*          & 11.78 &  8.42 & 13.18 & 11.02 \\
+ShotCNN*           &  9.67 &  7.80 &  5.95 &  8.21 \\
+BaSSL-head*        & 24.81 & 20.52 & 11.97 & 20.71 \\
+MS-LSTM*           & 25.49 & 24.35 &  7.84 & 19.71 \\
+Shot Transformer*  & 21.16 & 20.05 & 13.67 & 19.30 \\
+\textbf{Ours}      & \textbf{29.75} & \textbf{28.75} & \textbf{21.99} & \textbf{27.90} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+% ---------------- Table 4 ----------------
+\begin{table}[t]
+\centering
+\small
+\caption{Arbitration inputs and training regimes. The score-only and
+entity-conditioned heads use a2f and a3f with a frozen backbone and a2 and a3 under
+joint training. Each gain compares the two configurations within its column. CIs are
+paired over seeds.}
+\label{tab:2x2}
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{In-domain macro-AP (\%)} & \multicolumn{2}{c}{Transfer pooled AP (\%)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Arbitration input & Frozen & Joint & Frozen & Joint \\
+\midrule
+Visual score and confidence & 44.46 & 42.90 & 27.03 & 27.60 \\
+With entity evidence       & 46.28 & 44.78 & 27.11 & 27.90 \\
+\textbf{Entity-conditioned gain (pp)} & \textbf{+1.82} & \textbf{+1.88} & \textbf{+0.08} & \textbf{+0.30} \\
+Paired 95\% CI (pp)        & [0.82, 2.82] & [$-$0.92, 4.69] & [$-$0.02, 0.18] & [$-$1.76, 2.36] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------- Table 7 ----------------
+\begin{table}[t]
+\centering
+\small
+\caption{Score reduction gaps by visual-score bin on val80. FP and TP denote false and
+true positives at a visual decision threshold of 0.5. Counts cover candidate-seed
+observations. Reduction is the visual score minus the boundary score. The gap subtracts
+the mean TP reduction from the mean FP reduction within each seed and then averages
+across seeds.}
+\label{tab:bin}
+\begin{tabular}{lrrrr}
+\toprule
+Visual score & FP count & TP count & a2f gap & a3f gap \\
+\midrule
+$[0.5, 0.6)$ & 324 &  61 & $+$0.002 & $+$0.019 \\
+$[0.6, 0.7)$ & 348 &  60 & $-$0.001 & $+$0.029 \\
+$[0.7, 0.8)$ & 419 &  77 & $+$0.001 & $+$0.047 \\
+$[0.8, 0.9)$ & 491 & 127 & $-$0.000 & $+$0.049 \\
+$[0.9, 1.0]$ & 994 & 589 & $+$0.008 & $+$0.022 \\
+\bottomrule
+\end{tabular}
+\end{table}
